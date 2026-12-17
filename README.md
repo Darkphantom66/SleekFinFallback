@@ -22,11 +22,14 @@ Pages that get the fallback have `data-sleekfin-fallback` on `<html>` (`unsuppor
 - File Transformation plugin
 - SleekFin (without it, the plugin just applies the fallback theme on old devices)
 
-## Settings (Dashboard → Plugins → SleekFin Fallback)
+## Settings (SleekFin Fallback in the dashboard sidebar)
 
 - **Enable fallback**: when off, every device gets SleekFin.
-- **Fallback theme**: one of the six JellyThemes, a custom stylesheet URL, or none (plain Jellyfin).
-- **Fallback CSS**: CSS applied after the theme, only on fallback devices. The default sets the Jellyfin logo with the server name, hides the My Media labels and the theme footer, and turns off blur and animations for older TVs. The JellyThemes README lists all variables.
+- **Fallback theme**: one of the six JellyThemes, a custom stylesheet URL, or none. With none, you can paste any theme's install snippet (its `@import` lines) at the top of Fallback CSS.
+- **Theme options** (JellyThemes only): switches and sliders for the same settings as the JellyThemes preview page: effects, top bar, logo and server name, accent colour, cards, item pages, footer and jellyfish, and the login page. They're saved as JellyThemes CSS variables. The recommended starting point uses Jellyfin's logo with the server name, hides the My Media labels and the footer, and lightens effects in TV mode.
+- **Fallback CSS**: free-form CSS applied after the theme options, so it wins over them.
+
+On fallback devices the CSS order is: Jellyfin's own styles, your Branding Custom CSS, the device's own custom CSS, then the plugin's theme, theme options and Fallback CSS, kept last on the page. Later layers win ties, but `!important` or a more specific selector in an earlier layer still beats them.
 
 ## Testing on a computer
 

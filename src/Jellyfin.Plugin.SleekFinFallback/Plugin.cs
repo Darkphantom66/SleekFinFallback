@@ -28,6 +28,9 @@ public sealed class Plugin : BasePlugin<PluginConfiguration>, IHasWebPages
         yield return new PluginPageInfo
         {
             Name = Name,
+            EnableInMainMenu = true,
+            DisplayName = Name,
+            MenuIcon = "tv",
             EmbeddedResourcePath = $"{GetType().Namespace}.Configuration.config.html"
         };
     }

@@ -70,6 +70,8 @@ public static class IndexHtmlPatch
             css.Append("@import url(\"").Append(themeUrl).Append("\");\n");
         }
 
+        // Order: theme, then the switches/sliders, then the free-form Fallback CSS (wins ties).
+        css.Append(configuration.BuildThemeVariablesCss());
         css.Append(configuration.FallbackCss ?? string.Empty);
 
         // The default encoder escapes <, >, & and quotes, so the JSON can't close the script tag.

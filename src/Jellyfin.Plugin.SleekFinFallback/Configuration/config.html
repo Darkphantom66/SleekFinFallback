@@ -2,7 +2,7 @@
     <style>
         #sleekFinFallbackConfigPage .sff-css {
             width: 100%;
-            min-height: 22em;
+            min-height: 12em;
             box-sizing: border-box;
             font-family: ui-monospace, SFMono-Regular, Consolas, monospace;
             font-size: 0.9em;
@@ -23,6 +23,90 @@
 
         #sleekFinFallbackConfigPage .sff-help li {
             margin-bottom: 0.4em;
+        }
+
+        #sleekFinFallbackConfigPage .sff-group {
+            margin: 1.6em 0 0.4em;
+            padding-top: 1em;
+            border-top: 1px solid rgba(255, 255, 255, 0.08);
+        }
+
+        #sleekFinFallbackConfigPage .sff-group h3 {
+            margin: 0 0 0.2em;
+        }
+
+        #sleekFinFallbackConfigPage .sff-group-note {
+            margin: 0 0 0.8em;
+            opacity: 0.7;
+            font-size: 0.9em;
+        }
+
+        #sleekFinFallbackConfigPage .sff-row {
+            margin: 0.9em 0;
+        }
+
+        #sleekFinFallbackConfigPage .sff-row-head {
+            max-width: 34em;
+            display: flex;
+            justify-content: space-between;
+            align-items: baseline;
+        }
+
+        #sleekFinFallbackConfigPage .sff-value {
+            font-family: ui-monospace, SFMono-Regular, Consolas, monospace;
+            opacity: 0.75;
+            font-size: 0.9em;
+        }
+
+        #sleekFinFallbackConfigPage .sff-row input[type="range"] {
+            width: 100%;
+            max-width: 34em;
+            display: block;
+            margin-top: 0.4em;
+        }
+
+        #sleekFinFallbackConfigPage .sff-desc {
+            opacity: 0.6;
+            font-size: 0.85em;
+            margin-top: 0.25em;
+        }
+
+        #sleekFinFallbackConfigPage .sff-inline {
+            display: flex;
+            gap: 0.8em;
+            align-items: center;
+            flex-wrap: wrap;
+            margin-top: 0.4em;
+        }
+
+        #sleekFinFallbackConfigPage .sff-inline select,
+        #sleekFinFallbackConfigPage .sff-text {
+            padding: 0.45em 0.6em;
+            border-radius: 0.3em;
+            border: 1px solid rgba(255, 255, 255, 0.15);
+            background: rgba(0, 0, 0, 0.25);
+            color: inherit;
+            font: inherit;
+        }
+
+        #sleekFinFallbackConfigPage .sff-text {
+            width: 100%;
+            max-width: 34em;
+            box-sizing: border-box;
+        }
+
+        #sleekFinFallbackConfigPage .sff-swatches span {
+            display: inline-block;
+            width: 1.6em;
+            height: 1.6em;
+            border-radius: 0.3em;
+            margin-right: 0.3em;
+            vertical-align: middle;
+            border: 1px solid rgba(255, 255, 255, 0.2);
+        }
+
+        #sleekFinFallbackConfigPage .sff-row .checkboxContainer {
+            margin-bottom: 0;
         }
     </style>
 
@@ -58,10 +142,11 @@
                         <option value="Void">JellyThemes: Void (gray)</option>
                         <option value="Phantom">JellyThemes: Phantom (slate)</option>
                         <option value="Custom">Custom stylesheet URL</option>
-                        <option value="None">None (plain Jellyfin)</option>
+                        <option value="None">None (plain Jellyfin, or paste a theme into Fallback CSS)</option>
                     </select>
                     <div class="fieldDescription">
-                        JellyThemes by kingchenc, loaded from jsDelivr.
+                        JellyThemes by kingchenc, loaded from jsDelivr. For a theme that installs with several
+                        <code>@import</code> lines, choose None and paste its snippet at the top of Fallback CSS.
                     </div>
                 </div>
 
@@ -71,12 +156,21 @@
                     <div class="fieldDescription">Used when the fallback theme is set to Custom.</div>
                 </div>
 
-                <div class="inputContainer">
+                <div id="sffOptionsSection">
+                    <h2 class="sectionTitle" style="margin-top: 1.5em;">Theme options</h2>
+                    <p class="fieldDescription" style="margin-top: 0;">
+                        JellyThemes settings, the same ones as on its preview page. They only affect devices that get the fallback.
+                        <a is="emby-linkbutton" class="button-link" href="#" id="sffResetOptions">Reset to recommended</a>
+                    </p>
+                    <div id="sffOptions"></div>
+                </div>
+
+                <div class="inputContainer sff-group">
                     <label class="inputLabel" for="sffCss">Fallback CSS</label>
                     <textarea id="sffCss" class="sff-css" spellcheck="false"></textarea>
                     <div class="fieldDescription">
-                        Applied after the theme, only on devices that get the fallback.
-                        Your Branding Custom CSS still loads everywhere, and this comes after it.
+                        Applied after the theme options, only on devices that get the fallback, so anything here wins over them.
+                        Your Branding Custom CSS still loads everywhere and comes before all of this.
                         <a is="emby-linkbutton" class="button-link" href="#" id="sffResetCss">Reset to default</a>
                     </div>
                 </div>
@@ -105,10 +199,319 @@
             var pluginId = '6ce64e1a-bc0b-4939-9990-2f6aac0c4041';
             var page = document.querySelector('#sleekFinFallbackConfigPage');
             var form = page.querySelector('#sleekFinFallbackConfigForm');
+            var jellyThemes = ['Obsidian', 'Solaris', 'Nebula', 'Ember', 'Void', 'Phantom'];
 
-            function toggleCustomUrl() {
-                var custom = page.querySelector('#sffTheme').value === 'Custom';
-                page.querySelector('#sffCustomUrlContainer').style.display = custom ? '' : 'none';
+            // Each option maps to JellyThemes CSS variables. Only values that differ from the theme's own
+            // defaults are saved. "set" switches are on when their variables are set; "invert" switches
+            // describe something that is shown by default and set the variables when switched off.
+            var groups = [
+                {
+                    title: 'Effects',
+                    note: 'Turning these off makes the interface faster on older TVs.',
+                    items: [
+                        { type: 'switch', label: 'No blur under the top bar', set: { '--jt-header-backdrop': 'none' } },
+                        { type: 'switch', label: 'No glow on cards and buttons', set: { '--jt-glow': 'none', '--jt-glow-s': 'none' } },
+                        { type: 'switch', label: 'No animations', set: { '--jt-motion': '0s', '--jt-motion-fast': '0s' } },
+                        { type: 'switch', label: 'No zoom on hovered cards', set: { '--jt-card-zoom': '1' } },
+                        {
+                            type: 'switch', label: 'Lighter effects in TV display mode',
+                            desc: 'Turns off blur, glow and animations only in Jellyfin\'s TV layout.',
+                            set: { '--jt-tv-blur': 'none', '--jt-tv-glow': '0 0 0 3px var(--jt-accent)', '--jt-tv-glow-s': 'none', '--jt-tv-motion': '0s' }
+                        }
+                    ]
+                },
+                {
+                    title: 'Top bar',
+                    items: [
+                        { type: 'slider', label: 'Width', name: '--jt-header-width', min: 80, max: 100, step: 0.1, unit: '%', def: 95.5, desc: '93.4 lines it up with the page content, 100 is the full width.' },
+                        { type: 'slider', label: 'Space around it', name: '--jt-header-gap', min: 0, max: 2, step: 0.05, unit: 'em', def: 0.6, desc: '0 together with a corner radius of 0 gives a classic full-width bar.' },
+                        { type: 'slider', label: 'Corner radius', name: '--jt-header-radius', min: 0, max: 2, step: 0.05, unit: 'em', def: 1 }
+                    ]
+                },
+                {
+                    title: 'Logo',
+                    items: [
+                        { type: 'logo' },
+                        { type: 'slider', label: 'Logo height', name: '--jt-logo-height', min: 1, max: 3, step: 0.1, unit: 'em', def: 1.6 },
+                        { type: 'switch', label: 'Show the server name next to the logo', set: { '--jt-server-name': '1' } }
+                    ]
+                },
+                {
+                    title: 'Colours',
+                    items: [{ type: 'color' }]
+                },
+                {
+                    title: 'Cards',
+                    items: [
+                        { type: 'slider', label: 'Card corner radius', name: '--jt-card-radius', min: 0, max: 1.5, step: 0.05, unit: 'em', def: 0.6 },
+                        { type: 'slider', label: 'Button and panel corner radius', name: '--jt-radius', min: 0, max: 1.5, step: 0.05, unit: 'em', def: 0.65 },
+                        { type: 'slider', label: 'Progress bar inset', name: '--jt-progress-gap', min: 0, max: 1, step: 0.05, unit: 'em', def: 0.5, desc: '0 puts it at the bottom edge of the card.' },
+                        { type: 'switch', invert: true, label: 'Watched and favourite buttons on hovered cards', set: { '--jt-card-extra-buttons': 'none' } },
+                        { type: 'switch', invert: true, label: 'Small play button on cards (phones)', set: { '--jt-card-mini-buttons': 'none' } },
+                        { type: 'switch', invert: true, label: 'Watched and count badges in the card corner', desc: 'Off gives Jellyfin\'s round badges.', set: { '--jt-badge-corner': '0' } },
+                        { type: 'switch', invert: true, label: 'Names under the My Media tiles', set: { '--jt-library-labels': 'none' } },
+                        { type: 'switch', label: 'My Media tiles as theme banners', desc: 'Shows the library name in the theme\'s style instead of your library pictures.', set: { '--jt-library-style': '1' } }
+                    ]
+                },
+                {
+                    title: 'Item pages',
+                    items: [
+                        { type: 'slider', label: 'Backdrop height', name: '--jt-backdrop-height', min: 30, max: 80, step: 1, unit: 'vh', def: 58, desc: 'Jellyfin\'s own is 40.' },
+                        { type: 'switch', invert: true, label: 'Round cast and crew photos', set: { '--jt-cast-round': '0' } },
+                        { type: 'switch', invert: true, label: 'Episodes of a season as tiles', set: { '--jt-episode-tiles': '0' } },
+                        { type: 'switch', invert: true, label: 'Compact "Upcoming" lists', set: { '--jt-compact-lists': '0' } },
+                        { type: 'switch', invert: true, label: 'Logo on item pages', set: { '--jt-detail-logo': 'none' } },
+                        { type: 'switch', invert: true, label: 'Title on item pages', set: { '--jt-item-title': 'none' } },
+                        { type: 'switch', invert: true, label: 'Original title on item pages', set: { '--jt-original-title': 'none' } }
+                    ]
+                },
+                {
+                    title: 'Footer and jellyfish',
+                    items: [
+                        { type: 'switch', invert: true, label: 'Footer with the theme name and author', set: { '--jt-footer': 'none' } },
+                        { type: 'switch', invert: true, label: 'Footer as a slim bar at the bottom of the screen', set: { '--jt-footer-fixed': '0' } },
+                        { type: 'switch', invert: true, label: 'Jellyfish above the login card', set: { '--jt-mascot-login': '0' } },
+                        { type: 'switch', invert: true, label: 'Jellyfish in the footer', set: { '--jt-mascot-footer': '0' } },
+                        { type: 'switch', invert: true, label: 'Jellyfish on empty pages', set: { '--jt-mascot-empty': '0' } },
+                        { type: 'switch', invert: true, label: 'Jellyfish at the end of the menu', set: { '--jt-mascot-menu': '0' } },
+                        { type: 'switch', invert: true, label: 'Large faint jellyfish in the background', set: { '--jt-mascot-bg': '0' } }
+                    ]
+                },
+                {
+                    title: 'Login page',
+                    items: [
+                        { type: 'text', label: 'Heading', name: '--jt-login-text', kind: 'string', placeholder: 'Welcome home' },
+                        { type: 'text', label: 'Background picture URL', name: '--jt-login-bg', kind: 'url', placeholder: 'https://example.com/login.jpg' }
+                    ]
+                }
+            ];
+
+            var controlId = 0;
+            function nextId() {
+                controlId += 1;
+                return 'sffOpt' + controlId;
+            }
+
+            function escapeHtml(text) {
+                return String(text).replace(/[&<>"']/g, function (c) {
+                    return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c];
+                });
+            }
+
+            // ---------- colours ----------
+            function hexToRgb(hex) {
+                var m = /^#?([0-9a-f]{6})$/i.exec(hex || '');
+                if (!m) {
+                    return null;
+                }
+                var n = parseInt(m[1], 16);
+                return [(n >> 16) & 255, (n >> 8) & 255, n & 255];
+            }
+
+            function rgbToHex(rgb) {
+                return '#' + rgb.map(function (v) {
+                    var s = Math.round(v).toString(16);
+                    return s.length === 1 ? '0' + s : s;
+                }).join('');
+            }
+
+            function lighten(rgb, amount) {
+                return rgb.map(function (v) { return v + (255 - v) * amount; });
+            }
+
+            function setColor(vars, name, rgb) {
+                var r = rgb.map(Math.round);
+                vars[name] = rgbToHex(r);
+                vars[name + '-rgb'] = r.join(', ');
+                vars[name + '-ch'] = r.join(' ');
+            }
+
+            // ---------- rendering ----------
+            function renderSwitch(item) {
+                item.id = nextId();
+                return '<div class="sff-row"><div class="checkboxContainer' + (item.desc ? ' checkboxContainer-withDescription' : '') + '">'
+                    + '<label class="emby-checkbox-label"><input is="emby-checkbox" type="checkbox" id="' + item.id + '" />'
+                    + '<span>' + escapeHtml(item.label) + '</span></label>'
+                    + (item.desc ? '<div class="fieldDescription checkboxFieldDescription">' + escapeHtml(item.desc) + '</div>' : '')
+                    + '</div></div>';
+            }
+
+            function renderSlider(item) {
+                item.id = nextId();
+                return '<div class="sff-row"><div class="sff-row-head"><label for="' + item.id + '">' + escapeHtml(item.label) + '</label>'
+                    + '<span class="sff-value" id="' + item.id + 'Value"></span></div>'
+                    + '<input type="range" id="' + item.id + '" min="' + item.min + '" max="' + item.max + '" step="' + item.step + '" />'
+                    + (item.desc ? '<div class="sff-desc">' + escapeHtml(item.desc) + '</div>' : '')
+                    + '</div>';
+            }
+
+            function renderLogo(item) {
+                item.id = nextId();
+                return '<div class="sff-row"><label for="' + item.id + '">Logo</label><div class="sff-inline">'
+                    + '<select id="' + item.id + '"><option value="theme">JellyThemes</option><option value="jellyfin">Jellyfin</option><option value="own">Your own</option></select>'
+                    + '</div><input type="url" class="sff-text" id="' + item.id + 'Url" placeholder="https://example.com/logo.png" style="margin-top:0.5em" />'
+                    + '<div class="sff-desc">For your own logo, use a direct link to a PNG or SVG.</div></div>';
+            }
+
+            function renderColor(item) {
+                item.id = nextId();
+                return '<div class="sff-row"><div class="checkboxContainer"><label class="emby-checkbox-label">'
+                    + '<input is="emby-checkbox" type="checkbox" id="' + item.id + 'On" /><span>Use my own accent colour</span></label></div>'
+                    + '<div class="sff-inline"><input type="color" id="' + item.id + '" value="#9333ea" />'
+                    + '<span class="sff-swatches" id="' + item.id + 'Swatches"></span></div>'
+                    + '<div class="sff-desc">Sets the accent, two lighter shades for highlights, and the section title colour. Off uses the theme\'s colours.</div></div>';
+            }
+
+            function renderText(item) {
+                item.id = nextId();
+                return '<div class="sff-row"><label for="' + item.id + '">' + escapeHtml(item.label) + '</label>'
+                    + '<input type="' + (item.kind === 'url' ? 'url' : 'text') + '" class="sff-text" id="' + item.id + '" placeholder="' + escapeHtml(item.placeholder || '') + '" style="margin-top:0.4em" /></div>';
+            }
+
+            var renderers = { 'switch': renderSwitch, slider: renderSlider, logo: renderLogo, color: renderColor, text: renderText };
+
+            function render() {
+                var html = groups.map(function (group) {
+                    return '<div class="sff-group"><h3>' + escapeHtml(group.title) + '</h3>'
+                        + (group.note ? '<p class="sff-group-note">' + escapeHtml(group.note) + '</p>' : '')
+                        + group.items.map(function (item) { return renderers[item.type](item); }).join('')
+                        + '</div>';
+                }).join('');
+                page.querySelector('#sffOptions').innerHTML = html;
+                eachItem(function (item) {
+                    if (item.type === 'slider') {
+                        page.querySelector('#' + item.id).addEventListener('input', function () { showSliderValue(item); });
+                    } else if (item.type === 'logo') {
+                        page.querySelector('#' + item.id).addEventListener('change', function () { toggleLogoUrl(item); });
+                    } else if (item.type === 'color') {
+                        page.querySelector('#' + item.id).addEventListener('input', function () { showSwatches(item); });
+                        page.querySelector('#' + item.id + 'On').addEventListener('change', function () { showSwatches(item); });
+                    }
+                });
+            }
+
+            function eachItem(fn) {
+                groups.forEach(function (group) { group.items.forEach(fn); });
+            }
+
+            function showSliderValue(item) {
+                var value = page.querySelector('#' + item.id).value;
+                page.querySelector('#' + item.id + 'Value').textContent = value + item.unit + (parseFloat(value) === item.def ? ' (default)' : '');
+            }
+
+            function toggleLogoUrl(item) {
+                var own = page.querySelector('#' + item.id).value === 'own';
+                page.querySelector('#' + item.id + 'Url').style.display = own ? '' : 'none';
+            }
+
+            function accentShades(hex) {
+                var rgb = hexToRgb(hex) || [147, 51, 234];
+                return [rgb, lighten(rgb, 0.22), lighten(rgb, 0.42)];
+            }
+
+            function showSwatches(item) {
+                var on = page.querySelector('#' + item.id + 'On').checked;
+                var shades = accentShades(page.querySelector('#' + item.id).value);
+                page.querySelector('#' + item.id).disabled = !on;
+                page.querySelector('#' + item.id + 'Swatches').innerHTML = on
+                    ? shades.map(function (c) { return '<span style="background:' + rgbToHex(c.map(Math.round)) + '"></span>'; }).join('')
+                    : '';
+            }
+
+            // ---------- variables <-> controls ----------
+            function hasAll(vars, set) {
+                return Object.keys(set).every(function (name) { return vars[name] === set[name]; });
+            }
+
+            function applyVars(vars) {
+                eachItem(function (item) {
+                    var el = page.querySelector('#' + item.id);
+                    if (item.type === 'switch') {
+                        var isSet = hasAll(vars, item.set);
+                        el.checked = item.invert ? !isSet : isSet;
+                    } else if (item.type === 'slider') {
+                        var value = parseFloat(vars[item.name]);
+                        el.value = isNaN(value) ? item.def : value;
+                        showSliderValue(item);
+                    } else if (item.type === 'logo') {
+                        var logo = vars['--jt-logo'] || '';
+                        var urlMatch = /^url\("?([^")]*)"?\)$/.exec(logo);
+                        el.value = logo === 'normal' ? 'jellyfin' : (urlMatch ? 'own' : 'theme');
+                        page.querySelector('#' + item.id + 'Url').value = urlMatch ? urlMatch[1] : '';
+                        toggleLogoUrl(item);
+                    } else if (item.type === 'color') {
+                        var accent = vars['--jt-accent'];
+                        page.querySelector('#' + item.id + 'On').checked = !!accent;
+                        el.value = hexToRgb(accent) ? accent : '#9333ea';
+                        showSwatches(item);
+                    } else if (item.type === 'text') {
+                        var raw = vars[item.name] || '';
+                        var m = item.kind === 'url' ? /^url\("?([^")]*)"?\)$/.exec(raw) : /^"(.*)"$/.exec(raw);
+                        el.value = m ? m[1] : '';
+                    }
+                });
+            }
+
+            function collectVars() {
+                var vars = {};
+                eachItem(function (item) {
+                    var el = page.querySelector('#' + item.id);
+                    if (item.type === 'switch') {
+                        if (el.checked !== !!item.invert) {
+                            Object.keys(item.set).forEach(function (name) { vars[name] = item.set[name]; });
+                        }
+                    } else if (item.type === 'slider') {
+                        var value = parseFloat(el.value);
+                        if (!isNaN(value) && value !== item.def) {
+                            vars[item.name] = value + item.unit;
+                        }
+                    } else if (item.type === 'logo') {
+                        if (el.value === 'jellyfin') {
+                            vars['--jt-logo'] = 'normal';
+                            vars['--jt-logo-banner'] = 'contain';
+                        } else if (el.value === 'own') {
+                            var url = page.querySelector('#' + item.id + 'Url').value.trim().replace(/["'()\\\s]/g, '');
+                            if (/^https?:\/\//i.test(url)) {
+                                vars['--jt-logo'] = 'url("' + url + '")';
+                            }
+                        }
+                    } else if (item.type === 'color') {
+                        if (page.querySelector('#' + item.id + 'On').checked) {
+                            var shades = accentShades(el.value);
+                            setColor(vars, '--jt-accent', shades[0]);
+                            setColor(vars, '--jt-accent-2', shades[1]);
+                            setColor(vars, '--jt-accent-3', shades[2]);
+                            setColor(vars, '--jt-title', shades[1]);
+                        }
+                    } else if (item.type === 'text') {
+                        var text = el.value.trim();
+                        if (item.kind === 'url') {
+                            text = text.replace(/["'()\\\s]/g, '');
+                            if (/^https?:\/\//i.test(text)) {
+                                vars[item.name] = 'url("' + text + '")';
+                            }
+                        } else if (text) {
+                            vars[item.name] = '"' + text.replace(/["\\;{}<>]/g, '') + '"';
+                        }
+                    }
+                });
+                return vars;
+            }
+
+            function parseVars(json) {
+                try {
+                    var parsed = JSON.parse(json || '{}');
+                    return parsed && typeof parsed === 'object' ? parsed : {};
+                } catch (e) {
+                    return {};
+                }
+            }
+
+            // ---------- page ----------
+            function updateVisibility() {
+                var theme = page.querySelector('#sffTheme').value;
+                page.querySelector('#sffCustomUrlContainer').style.display = theme === 'Custom' ? '' : 'none';
+                page.querySelector('#sffOptionsSection').style.display = jellyThemes.indexOf(theme) >= 0 ? '' : 'none';
             }
 
             function load() {
@@ -118,31 +521,42 @@
                     page.querySelector('#sffTheme').value = config.Theme || 'Obsidian';
                     page.querySelector('#sffCustomUrl').value = config.CustomThemeUrl || '';
                     page.querySelector('#sffCss').value = config.FallbackCss || '';
-                    toggleCustomUrl();
+                    applyVars(parseVars(config.ThemeVariables));
+                    updateVisibility();
                     Dashboard.hideLoadingMsg();
                 }, function () {
                     Dashboard.hideLoadingMsg();
                 });
             }
 
-            page.addEventListener('viewshow', load);
-            page.addEventListener('pageshow', load);
-            page.querySelector('#sffTheme').addEventListener('change', toggleCustomUrl);
-
-            // Saving FallbackCss as null makes the server store its built-in default again.
-            page.querySelector('#sffResetCss').addEventListener('click', function (event) {
-                event.preventDefault();
-                if (!window.confirm('Replace the Fallback CSS with the default?')) {
+            // Saving null makes the server restore its built-in default for that setting.
+            function resetSetting(key, question) {
+                if (!window.confirm(question)) {
                     return;
                 }
 
                 Dashboard.showLoadingMsg();
                 ApiClient.getPluginConfiguration(pluginId).then(function (config) {
-                    config.FallbackCss = null;
+                    config[key] = null;
                     return ApiClient.updatePluginConfiguration(pluginId, config);
                 }).then(load, function () {
                     Dashboard.hideLoadingMsg();
                 });
+            }
+
+            render();
+            page.addEventListener('viewshow', load);
+            page.addEventListener('pageshow', load);
+            page.querySelector('#sffTheme').addEventListener('change', updateVisibility);
+
+            page.querySelector('#sffResetOptions').addEventListener('click', function (event) {
+                event.preventDefault();
+                resetSetting('ThemeVariables', 'Reset all theme options to the recommended settings?');
+            });
+
+            page.querySelector('#sffResetCss').addEventListener('click', function (event) {
+                event.preventDefault();
+                resetSetting('FallbackCss', 'Replace the Fallback CSS with the default?');
             });
 
             form.addEventListener('submit', function (event) {
@@ -153,6 +567,9 @@
                     config.Theme = page.querySelector('#sffTheme').value;
                     config.CustomThemeUrl = page.querySelector('#sffCustomUrl').value;
                     config.FallbackCss = page.querySelector('#sffCss').value;
+                    if (jellyThemes.indexOf(config.Theme) >= 0) {
+                        config.ThemeVariables = JSON.stringify(collectVars());
+                    }
                     return ApiClient.updatePluginConfiguration(pluginId, config);
                 }).then(function (result) {
                     Dashboard.processPluginConfigurationUpdateResult(result);
