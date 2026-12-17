@@ -4,8 +4,18 @@
     "name": "SleekFin Fallback",
     "description": "Shows a CSS theme instead of SleekFin on devices whose browser can't run SleekFin, such as older LG and Samsung TVs.",
     "overview": "Shows a CSS theme instead of SleekFin on devices whose browser can't run SleekFin, such as older LG and Samsung TVs.",
-    "owner": "",
+    "owner": "Darkphantom66",
     "category": "General",
-    "versions": []
+    "versions": [
+      {
+        "version": "1.0.0.0",
+        "changelog": "First Release",
+        "targetAbi": "12.0.0.0",
+        "sourceUrl": "https://github.com/Darkphantom66/SleekFinFallback/releases/download/1.0.0.0/Jellyfin.Plugin.SleekFinFallback_1.0.0.0.zip",
+        "checksum": "AD31204D5C1C464EC6BB06FEFA3615FA",
+        "timestamp": "2026-12-17T13:37:06.0000000Z",
+        "dependencies": []
+      }
+    ]
   }
 ]
