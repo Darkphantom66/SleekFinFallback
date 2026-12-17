@@ -8,6 +8,15 @@
     "category": "General",
     "versions": [
       {
+        "version": "1.1.0.0",
+        "changelog": "Theme options sliders",
+        "targetAbi": "12.0.0.0",
+        "sourceUrl": "https://github.com/Darkphantom66/SleekFinFallback/releases/download/1.1.0.0/Jellyfin.Plugin.SleekFinFallback_1.1.0.0.zip",
+        "checksum": "140F94E93D2C2C0FBA9FB832A04B4690",
+        "timestamp": "2026-12-17T15:15:02.0000000Z",
+        "dependencies": []
+      },
+      {
         "version": "1.0.0.0",
         "changelog": "First Release",
         "targetAbi": "12.0.0.0",
