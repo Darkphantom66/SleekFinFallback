@@ -1,0 +1,166 @@
+<div data-role="page" id="sleekFinFallbackConfigPage" class="page type-interior pluginConfigurationPage">
+    <style>
+        #sleekFinFallbackConfigPage .sff-css {
+            width: 100%;
+            min-height: 22em;
+            box-sizing: border-box;
+            font-family: ui-monospace, SFMono-Regular, Consolas, monospace;
+            font-size: 0.9em;
+            line-height: 1.45;
+            padding: 0.8em;
+            border-radius: 0.3em;
+            border: 1px solid rgba(255, 255, 255, 0.15);
+            background: rgba(0, 0, 0, 0.25);
+            color: inherit;
+            resize: vertical;
+        }
+
+        #sleekFinFallbackConfigPage code {
+            padding: 0.1em 0.35em;
+            border-radius: 0.25em;
+            background: rgba(255, 255, 255, 0.08);
+        }
+
+        #sleekFinFallbackConfigPage .sff-help li {
+            margin-bottom: 0.4em;
+        }
+    </style>
+
+    <div data-role="content">
+        <div class="content-primary">
+            <form id="sleekFinFallbackConfigForm">
+                <div class="verticalSection">
+                    <h2 class="sectionTitle">SleekFin Fallback</h2>
+                    <p>
+                        On devices whose browser can't run SleekFin (for example LG webOS 4.x and older Samsung TVs),
+                        SleekFin is switched off and the theme below is shown instead. Devices that can run SleekFin
+                        are not affected.
+                    </p>
+                </div>
+
+                <div class="checkboxContainer checkboxContainer-withDescription">
+                    <label class="emby-checkbox-label">
+                        <input is="emby-checkbox" type="checkbox" id="sffEnabled" />
+                        <span>Enable fallback</span>
+                    </label>
+                    <div class="fieldDescription checkboxFieldDescription">
+                        When off, every device gets SleekFin as before.
+                    </div>
+                </div>
+
+                <div class="selectContainer">
+                    <label class="selectLabel" for="sffTheme">Fallback theme</label>
+                    <select is="emby-select" id="sffTheme" class="emby-select-withcolor emby-select">
+                        <option value="Obsidian">JellyThemes: Obsidian (purple)</option>
+                        <option value="Solaris">JellyThemes: Solaris (gold)</option>
+                        <option value="Nebula">JellyThemes: Nebula (cyan)</option>
+                        <option value="Ember">JellyThemes: Ember (orange)</option>
+                        <option value="Void">JellyThemes: Void (gray)</option>
+                        <option value="Phantom">JellyThemes: Phantom (slate)</option>
+                        <option value="Custom">Custom stylesheet URL</option>
+                        <option value="None">None (plain Jellyfin)</option>
+                    </select>
+                    <div class="fieldDescription">
+                        JellyThemes by kingchenc, loaded from jsDelivr.
+                    </div>
+                </div>
+
+                <div class="inputContainer" id="sffCustomUrlContainer">
+                    <label class="inputLabel inputLabelUnfocused" for="sffCustomUrl">Custom stylesheet URL</label>
+                    <input is="emby-input" type="url" id="sffCustomUrl" placeholder="https://example.com/theme.css" />
+                    <div class="fieldDescription">Used when the fallback theme is set to Custom.</div>
+                </div>
+
+                <div class="inputContainer">
+                    <label class="inputLabel" for="sffCss">Fallback CSS</label>
+                    <textarea id="sffCss" class="sff-css" spellcheck="false"></textarea>
+                    <div class="fieldDescription">
+                        Applied after the theme, only on devices that get the fallback.
+                        Your Branding Custom CSS still loads everywhere, and this comes after it.
+                        <a is="emby-linkbutton" class="button-link" href="#" id="sffResetCss">Reset to default</a>
+                    </div>
+                </div>
+
+                <div class="verticalSection sff-help">
+                    <h3 class="sectionTitle">Testing on a computer</h3>
+                    <ul>
+                        <li>Add <code>?sleekfin=off</code> to the address (e.g. <code>http://server:8096/web/?sleekfin=off</code>) to see the fallback on this device.</li>
+                        <li><code>?sleekfin=auto</code> goes back to automatic detection. <code>?sleekfin=on</code> forces SleekFin.</li>
+                        <li>The choice is remembered per device and browser.</li>
+                        <li>After saving, refresh with the cache disabled (DevTools &rarr; Network &rarr; Disable cache).</li>
+                    </ul>
+                </div>
+
+                <div>
+                    <button is="emby-button" type="submit" class="raised button-submit block emby-button">
+                        <span>Save</span>
+                    </button>
+                </div>
+            </form>
+        </div>
+    </div>
+
+    <script type="text/javascript">
+        (function () {
+            var pluginId = '6ce64e1a-bc0b-4939-9990-2f6aac0c4041';
+            var page = document.querySelector('#sleekFinFallbackConfigPage');
+            var form = page.querySelector('#sleekFinFallbackConfigForm');
+
+            function toggleCustomUrl() {
+                var custom = page.querySelector('#sffTheme').value === 'Custom';
+                page.querySelector('#sffCustomUrlContainer').style.display = custom ? '' : 'none';
+            }
+
+            function load() {
+                Dashboard.showLoadingMsg();
+                ApiClient.getPluginConfiguration(pluginId).then(function (config) {
+                    page.querySelector('#sffEnabled').checked = config.Enabled !== false;
+                    page.querySelector('#sffTheme').value = config.Theme || 'Obsidian';
+                    page.querySelector('#sffCustomUrl').value = config.CustomThemeUrl || '';
+                    page.querySelector('#sffCss').value = config.FallbackCss || '';
+                    toggleCustomUrl();
+                    Dashboard.hideLoadingMsg();
+                }, function () {
+                    Dashboard.hideLoadingMsg();
+                });
+            }
+
+            page.addEventListener('viewshow', load);
+            page.addEventListener('pageshow', load);
+            page.querySelector('#sffTheme').addEventListener('change', toggleCustomUrl);
+
+            // Saving FallbackCss as null makes the server store its built-in default again.
+            page.querySelector('#sffResetCss').addEventListener('click', function (event) {
+                event.preventDefault();
+                if (!window.confirm('Replace the Fallback CSS with the default?')) {
+                    return;
+                }
+
+                Dashboard.showLoadingMsg();
+                ApiClient.getPluginConfiguration(pluginId).then(function (config) {
+                    config.FallbackCss = null;
+                    return ApiClient.updatePluginConfiguration(pluginId, config);
+                }).then(load, function () {
+                    Dashboard.hideLoadingMsg();
+                });
+            });
+
+            form.addEventListener('submit', function (event) {
+                event.preventDefault();
+                Dashboard.showLoadingMsg();
+                ApiClient.getPluginConfiguration(pluginId).then(function (config) {
+                    config.Enabled = page.querySelector('#sffEnabled').checked;
+                    config.Theme = page.querySelector('#sffTheme').value;
+                    config.CustomThemeUrl = page.querySelector('#sffCustomUrl').value;
+                    config.FallbackCss = page.querySelector('#sffCss').value;
+                    return ApiClient.updatePluginConfiguration(pluginId, config);
+                }).then(function (result) {
+                    Dashboard.processPluginConfigurationUpdateResult(result);
+                }, function () {
+                    Dashboard.hideLoadingMsg();
+                });
+                return false;
+            });
+        }());
+    </script>
+</div>

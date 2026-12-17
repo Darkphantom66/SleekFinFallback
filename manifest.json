@@ -1,0 +1,11 @@
+[
+  {
+    "guid": "6ce64e1a-bc0b-4939-9990-2f6aac0c4041",
+    "name": "SleekFin Fallback",
+    "description": "Shows a CSS theme instead of SleekFin on devices whose browser can't run SleekFin, such as older LG and Samsung TVs.",
+    "overview": "Shows a CSS theme instead of SleekFin on devices whose browser can't run SleekFin, such as older LG and Samsung TVs.",
+    "owner": "",
+    "category": "General",
+    "versions": []
+  }
+]

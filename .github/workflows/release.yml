@@ -1,0 +1,116 @@
+name: Release
+
+# Run from the GitHub "Actions" tab: pick "Release", click "Run workflow", enter a version like 1.0.0.0.
+on:
+  workflow_dispatch:
+    inputs:
+      version:
+        description: "Version (four numbers, e.g. 1.0.0.0)"
+        required: true
+      changelog:
+        description: "What changed"
+        required: false
+        default: "Release."
+
+permissions:
+  contents: write
+
+env:
+  JELLYFIN_VERSION: "12.0.0"
+  TARGET_ABI: "12.0.0.0"
+  CSPROJ: "src/Jellyfin.Plugin.SleekFinFallback/Jellyfin.Plugin.SleekFinFallback.csproj"
+  PLUGIN_GUID: "6ce64e1a-bc0b-4939-9990-2f6aac0c4041"
+  PLUGIN_NAME: "SleekFin Fallback"
+  PLUGIN_DESCRIPTION: "Shows a CSS theme instead of SleekFin on devices whose browser can't run SleekFin, such as older LG and Samsung TVs."
+
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Check version
+        id: version
+        env:
+          VERSION: ${{ inputs.version }}
+        run: |
+          if [[ ! "$VERSION" =~ ^[0-9]+\.[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
+            echo "Version must be four numbers, e.g. 1.0.0.0"; exit 1
+          fi
+          if git rev-parse "refs/tags/${VERSION}" >/dev/null 2>&1; then
+            echo "Tag ${VERSION} already exists."; exit 1
+          fi
+          echo "version=$VERSION" >> "$GITHUB_OUTPUT"
+
+      - name: Set version in project
+        run: sed -i "s#<Version>[0-9.]*</Version>#<Version>${{ steps.version.outputs.version }}</Version>#" "$CSPROJ"
+
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: "10.0.x"
+
+      - name: Build
+        run: dotnet build "$CSPROJ" --configuration Release -p:JellyfinVersion=$JELLYFIN_VERSION
+
+      - name: Package
+        id: package
+        env:
+          CHANGELOG: ${{ inputs.changelog }}
+        run: |
+          VERSION="${{ steps.version.outputs.version }}"
+          OUT_DIR="src/Jellyfin.Plugin.SleekFinFallback/bin/Release/net10.0"
+          TIMESTAMP=$(date -u +"%Y-%m-%dT%H:%M:%S.0000000Z")
+          ZIP_NAME="Jellyfin.Plugin.SleekFinFallback_${VERSION}.zip"
+          mkdir -p dist
+
+          jq -n \
+            --arg guid "$PLUGIN_GUID" --arg name "$PLUGIN_NAME" --arg description "$PLUGIN_DESCRIPTION" \
+            --arg owner "${{ github.repository_owner }}" --arg version "$VERSION" --arg targetAbi "$TARGET_ABI" \
+            --arg timestamp "$TIMESTAMP" --arg changelog "$CHANGELOG" \
+            '{category: "General", changelog: $changelog, description: $description, guid: $guid, name: $name,
+              overview: $description, owner: $owner, targetAbi: $targetAbi, timestamp: $timestamp, version: $version,
+              status: "Active", autoUpdate: true, assemblies: ["Jellyfin.Plugin.SleekFinFallback.dll"]}' \
+            > "$OUT_DIR/meta.json"
+
+          (cd "$OUT_DIR" && zip -j "$GITHUB_WORKSPACE/dist/$ZIP_NAME" Jellyfin.Plugin.SleekFinFallback.dll meta.json)
+
+          echo "zip_name=$ZIP_NAME" >> "$GITHUB_OUTPUT"
+          echo "checksum=$(md5sum "dist/$ZIP_NAME" | awk '{print toupper($1)}')" >> "$GITHUB_OUTPUT"
+          echo "timestamp=$TIMESTAMP" >> "$GITHUB_OUTPUT"
+          echo "source_url=https://github.com/${{ github.repository }}/releases/download/${VERSION}/${ZIP_NAME}" >> "$GITHUB_OUTPUT"
+
+      - name: Update manifest.json
+        env:
+          CHANGELOG: ${{ inputs.changelog }}
+        run: |
+          jq --arg version "${{ steps.version.outputs.version }}" --arg changelog "$CHANGELOG" \
+             --arg targetAbi "$TARGET_ABI" --arg sourceUrl "${{ steps.package.outputs.source_url }}" \
+             --arg checksum "${{ steps.package.outputs.checksum }}" --arg timestamp "${{ steps.package.outputs.timestamp }}" \
+             --arg owner "${{ github.repository_owner }}" \
+             '.[0].owner = $owner
+              | .[0].versions = ([{version: $version, changelog: $changelog, targetAbi: $targetAbi,
+                  sourceUrl: $sourceUrl, checksum: $checksum, timestamp: $timestamp, dependencies: []}]
+                + (.[0].versions | map(select(.version != $version))))' \
+             manifest.json > manifest.json.tmp
+          mv manifest.json.tmp manifest.json
+
+      - name: Commit manifest and tag
+        run: |
+          VERSION="${{ steps.version.outputs.version }}"
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add manifest.json "$CSPROJ"
+          git commit -m "Release ${VERSION}" || echo "Nothing to commit"
+          git tag -a "$VERSION" -m "SleekFin Fallback $VERSION"
+          git push --atomic origin "HEAD:refs/heads/${{ github.ref_name }}" "refs/tags/$VERSION"
+
+      - name: Create GitHub release
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: ${{ steps.version.outputs.version }}
+          name: SleekFin Fallback ${{ steps.version.outputs.version }}
+          body: ${{ inputs.changelog }}
+          files: dist/${{ steps.package.outputs.zip_name }}
+          fail_on_unmatched_files: true
